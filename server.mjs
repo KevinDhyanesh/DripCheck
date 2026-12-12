@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
+import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { get as httpsGet } from 'node:https';
 import { gunzipSync, gzipSync, inflateSync, brotliDecompressSync } from 'node:zlib';
@@ -199,8 +200,14 @@ export async function handleRequest(req, res) {
     }
     const file = files[path];
     if (!file) return json(404, { error: 'Not found' });
-    // Hosted, pages may be cached briefly; locally they always reload so an update shows at once.
-    head(200, { 'Cache-Control': hosted() ? 'public, max-age=300' : 'no-store', 'Content-Type': `${file[1]}; charset=utf-8` }); res.end(await readFile(root + file[0]));
+    // The page and its scripts must always match: a browser that kept last deploy's style.css or studio.js beside a new
+    // index.html shows a broken page. So hosted browsers check every time and get a cheap 304 when nothing changed.
+    const body = await readFile(root + file[0]);
+    if (!hosted()) { head(200, { 'Cache-Control': 'no-store', 'Content-Type': `${file[1]}; charset=utf-8` }); return res.end(body); }
+    const etag = `"${createHash('sha1').update(body).digest('base64url').slice(0, 16)}"`;
+    const validators = { 'Cache-Control': 'no-cache', ETag: etag };
+    if (req.headers['if-none-match'] === etag) { head(304, validators); return res.end(); }
+    head(200, { ...validators, 'Content-Type': `${file[1]}; charset=utf-8` }); res.end(body);
   } catch (e) { json(400, { error: /proxy|tunnel|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed/i.test(e.message || '') ? (hosted() ? 'Could not connect to the store. Upload a photo of its size chart instead. Your existing chart is kept.' : 'Could not connect to the store. Check the server internet connection, or upload a size-chart photo. Your existing chart is kept.') : e.message || 'Something went wrong.' }); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
