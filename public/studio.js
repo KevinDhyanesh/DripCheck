@@ -91,19 +91,15 @@ const tops = order.slice(0, 4);
 let heroPiece = 0, topType = 'tee', reading = null;
 // The piece the imported product turned out to be. Once there is one, the hero and the lab both wear it.
 let productPiece = null;
-const scrollCue = $('.scroll-cue'), cueText = scrollCue.textContent;
 function heroWear(index) {
   if (index === heroPiece) return;
   heroPiece = index;
-  $('#wardrobe-num').textContent = String(index + 1).padStart(2, '0');
-  $$('.wardrobe li').forEach((li, i) => li.classList.toggle('on', i === index));
   stage?.showHero(order[index]);
 }
 // While the hero is pinned, scrolling walks through the five pieces, until a product link says which one it is.
 function heroScroll() {
   const box = document.querySelector('.hero').getBoundingClientRect(), travel = box.height - innerHeight;
   const p = travel > 0 ? Math.min(1, Math.max(0, -box.top / travel)) : 0;
-  $('#wardrobe-bar').style.width = `${productPiece ? 100 : p * 100}%`;
   heroWear(productPiece ? order.indexOf(productPiece) : Math.min(order.length - 1, Math.floor(p * order.length)));
 }
 const category = () => $('[data-category].active')?.dataset.category || 'tops';
@@ -118,8 +114,6 @@ $('#swap-piece').addEventListener('click', () => { topType = tops[(tops.indexOf(
 function wear(type) {
   productPiece = type;
   if (type && !isBottom(type)) topType = type;
-  scrollCue.textContent = type ? `Your piece: ${pieceNames[type]}` : cueText;
-  $('.wardrobe').classList.toggle('worn', !!type);
   heroScroll(); showPiece();
 }
 document.addEventListener('dripcheck:product', ({ detail }) => {
