@@ -12,7 +12,7 @@ import { scoreSizes } from './fit.mjs';
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const modules = fileURLToPath(new URL('./node_modules/', import.meta.url));
 // The on-device chart reader: ONNX Runtime (WebAssembly), the esearch-ocr pipeline and PaddleOCR models.
-const ASSETS = {
+export const ASSETS = {
   '/vendor/ort/ort.wasm.min.mjs': [modules + 'onnxruntime-web/dist/ort.wasm.min.mjs', 'text/javascript'],
   '/vendor/ort/ort-wasm-simd-threaded.mjs': [modules + 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs', 'text/javascript'],
   '/vendor/ort/ort-wasm-simd-threaded.wasm': [modules + 'onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', 'application/wasm'],
@@ -22,13 +22,14 @@ const ASSETS = {
   '/models/ocr-keys.txt': [root + 'models/en_dict.txt', 'text/plain; charset=utf-8']
 };
 // Hosting. Run locally, DripCheck answers only on this computer. Hosted, PUBLIC_HOSTS (comma-separated) names
-// the domains it may be reached at; Render's own address is added automatically.
-const PUBLIC_HOSTS = [...(process.env.PUBLIC_HOSTS || '').split(','), process.env.RENDER_EXTERNAL_HOSTNAME || '']
+// the domains it may be reached at; the host's own addresses (Render, Vercel) are added automatically.
+const { RENDER_EXTERNAL_HOSTNAME = '', VERCEL_PROJECT_PRODUCTION_URL = '', VERCEL_BRANCH_URL = '', VERCEL_URL = '' } = process.env;
+const PUBLIC_HOSTS = [...(process.env.PUBLIC_HOSTS || '').split(','), RENDER_EXTERNAL_HOSTNAME, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL]
   .map(h => h.trim().toLowerCase()).filter(Boolean);
 export const hosted = () => PUBLIC_HOSTS.length > 0;
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
 // Behind a hosting proxy the visitor's address is in X-Forwarded-For; locally it is never trusted.
-const TRUST_PROXY = process.env.TRUST_PROXY === '1' || !!process.env.RENDER;
+const TRUST_PROXY = process.env.TRUST_PROXY === '1' || !!process.env.RENDER || !!process.env.VERCEL;
 function clientAddress(req) {
   const forwarded = TRUST_PROXY ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
   return forwarded || req.socket?.remoteAddress || 'unknown';
@@ -56,7 +57,7 @@ const SECURITY_HEADERS = {
 export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 // The reader's files come from `npm install`; a fresh download or an update without it has none.
 // The 3D fitting stage: three.js from `npm install`. Kept apart from ASSETS so a missing copy never blocks the chart reader.
-const VENDOR = {
+export const VENDOR = {
   '/vendor/three/three.module.js': modules + 'three/build/three.module.js',
   '/vendor/three/three.core.js': modules + 'three/build/three.core.js'
 };
