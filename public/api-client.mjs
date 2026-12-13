@@ -15,6 +15,25 @@ export async function requestApi(route, data, fetcher = fetch, timeout = 20000) 
   let result;
   try { result = await response.json(); }
   catch { throw new Error(local() ? 'This page is not connected to the DripCheck API. Open the address shown by npm.cmd start.' : `DripCheck had a problem (${response.status}). Try again in a moment.`); }
-  if (!response.ok) throw new Error(result.error || `Request failed (${response.status}). Try again or upload a chart photo.`);
+  if (!response.ok) throw Object.assign(new Error(result.error || `Request failed (${response.status}). Try again or upload a chart photo.`), { data: result });
   return result;
+}
+
+// When a store refuses DripCheck's server but allows shoppers' browsers (CORS), fetch the product page from
+// this browser and let the server read the HTML instead.
+export async function pageFromBrowser(url, fetcher = fetch) {
+  const response = await fetcher(url, { credentials: 'omit', signal: AbortSignal.timeout(20000) });
+  if (!response.ok || !/text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('unavailable');
+  const html = await response.text();
+  if (html.length > 3_500_000) throw new Error('too large');
+  return { url: response.url || url, html };
+}
+export async function importProduct(data, fetcher = fetch) {
+  try { return await requestApi('import', data, fetcher, 60000); }
+  catch (error) {
+    if (!error.data?.fetchInBrowser) throw error;
+    let page;
+    try { page = await pageFromBrowser(data.url, fetcher); } catch { throw error; }
+    return requestApi('import', { ...data, url: page.url, html: page.html }, fetcher, 60000);
+  }
 }

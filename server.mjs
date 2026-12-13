@@ -46,13 +46,15 @@ export function rateLimited(route, client, now = Date.now()) {
 // At most this many store fetches run at once, whoever asks.
 let outbound = 0;
 const MAX_OUTBOUND = Number(process.env.MAX_OUTBOUND) || 20;
+// A product page the browser fetched itself, sent as JSON (Vercel accepts request bodies up to 4.5 MB).
+const MAX_PAGE_BODY = 4_000_000;
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   // Scripts only from DripCheck itself; WebAssembly for the chart reader; store product images over HTTPS.
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 // The reader's files come from `npm install`; a fresh download or an update without it has none.
@@ -95,7 +97,7 @@ export async function safeGet(raw, { accept = 'text/html', type = /text\/html/i,
     const result = await new Promise((resolve, reject) => {
       const req = httpsGet(url, { headers: { ...BROWSER_HEADERS, Accept: accept }, lookup: (_host, opts, cb) => opts.all ? cb(null, addresses) : cb(null, addresses[0].address, 4) }, res => {
         if ([301,302,303,307,308].includes(res.statusCode)) { res.resume(); resolve({ redirect: res.headers.location }); return; }
-        if (res.statusCode !== 200) { res.resume(); if (hosted()) console.warn(`Store fetch refused: ${url.hostname} ${url.pathname} answered ${res.statusCode} (server: ${res.headers.server || '?'}, cf-mitigated: ${res.headers['cf-mitigated'] || '-'})`); reject(new Error(notFound)); return; }
+        if (res.statusCode !== 200) { res.resume(); if (hosted()) console.warn(`Store fetch refused: ${url.hostname} ${url.pathname} answered ${res.statusCode}`); reject(Object.assign(new Error(notFound), { status: res.statusCode })); return; }
         if (!type.test(res.headers['content-type'] || '')) { res.resume(); reject(new Error(wrongType)); return; }
         let bytes = 0; const chunks = [];
         res.on('data', c => { bytes += c.length; if (bytes > maxBytes) req.destroy(new Error('This page is too large. Upload a photo of the size chart instead.')); else chunks.push(c); });
@@ -121,8 +123,16 @@ async function shopifyProduct(url, html, hints, get = safeGet) {
     return product?.body_html ? extractProduct(`<html>${product.body_html}</html>`, url, hints) : null;
   } catch { return null; }
 }
-export async function productPage(raw, hints = {}, get = safeGet) {
-  const page = await get(raw);
+// Some stores refuse product pages to hosting providers' addresses (Shopify did to Vercel's in Dec 2026) while
+// serving them to shoppers, with CORS open. Then the browser fetches the page itself and sends its HTML here.
+export function suppliedPage(raw, html) {
+  let url;
+  try { url = new URL(raw); } catch { throw new Error('Enter a complete product URL, starting with https://.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Use a public HTTPS product link.');
+  return { body: Buffer.from(String(html)), url: url.href };
+}
+export async function productPage(raw, hints = {}, get = safeGet, suppliedHtml) {
+  const page = typeof suppliedHtml === 'string' ? suppliedPage(raw, suppliedHtml) : await get(raw);
   const html = page.body.toString('utf8');
   const product = extractProduct(html, page.url, hints);
   if (!product.chart.length) {
@@ -159,7 +169,8 @@ export async function handleRequest(req, res) {
     if (req.method === 'POST' && ['/api/import','/api/check','/api/parse','/api/chart-image'].includes(req.url)) {
       if (req.headers.origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(req.headers.origin)) return json(403, { error: 'Cross-origin request rejected.' });
       if (rateLimited(req.url, clientAddress(req))) return json(429, { error: 'Too many requests. Wait a minute and try again.' });
-      let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 60000) return json(413, { error: 'Input is too large.' }); }
+      const maxBody = req.url === '/api/import' ? MAX_PAGE_BODY : 60000;
+      let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > maxBody) return json(413, { error: 'Input is too large.' }); }
       let body;
       try { body = JSON.parse(raw); } catch { return json(400, { error: 'The request was not readable. Reload DripCheck and try again.' }); }
       if (!body || typeof body !== 'object') return json(400, { error: 'The request was not readable. Reload DripCheck and try again.' });
@@ -168,7 +179,11 @@ export async function handleRequest(req, res) {
         if (outbound >= MAX_OUTBOUND) return json(503, { error: 'DripCheck is busy. Try again in a moment, or upload a photo of the size chart.' });
         outbound++;
         try {
-          if (req.url === '/api/import') return json(200, await productPage(body.url, hints));
+          if (req.url === '/api/import') {
+            try { return json(200, await productPage(body.url, hints, safeGet, body.html)); }
+            // The store refused this server: let the visitor's browser fetch the page (see suppliedPage).
+            catch (e) { if (e.status && hosted() && typeof body.html !== 'string') return json(400, { error: e.message, fetchInBrowser: true }); throw e; }
+          }
           const image = await chartImage(body.url);
           head(200, { 'Content-Type': image.type, 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'" });
           return res.end(image.body);

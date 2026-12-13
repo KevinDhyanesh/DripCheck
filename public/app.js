@@ -1,6 +1,6 @@
 import { parseChart } from '/extract.mjs';
 import { scoreSizes, betweenSizes, missingMeasurements, cutNote, analyseChart, doubleFlat, effectiveFit } from '/fit.mjs';
-import { requestApi } from '/api-client.mjs';
+import { requestApi, importProduct } from '/api-client.mjs';
 import { validPhotoRows, filterMismatch, guessUnit } from '/photo-table.mjs';
 import { readChartImage, UNREADABLE_IMAGE } from '/ocr-engine.mjs';
 const $ = s => document.querySelector(s);
@@ -44,7 +44,8 @@ async function api(route, data) {
   // OCR already runs here: keep parsing/scoring independent of the server lifetime.
   if (route === 'parse') return {chart: parseChart(data.text || '', data.unit)};
   if (route === 'check') return {results: scoreSizes(data.profile, data.chart, data)};
-  return requestApi(route, data, fetch, route === 'import' ? 60000 : 20000);
+  if (route === 'import') return importProduct(data);
+  return requestApi(route, data, fetch, 20000);
 }
 
 // Remember units and filters between visits; measurements are only kept after Save.
