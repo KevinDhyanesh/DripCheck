@@ -271,7 +271,7 @@ To check the model itself on the fixture pictures, run `node scripts/chart-bench
 | **Sizing** | Chart parsing and comparison run in the browser after the page loads. The server also exposes parse/check endpoints for callers. |
 | **External connections** | None for photos. For link imports the server requests the product page, its size-guide page and size-chart pictures. |
 | **Import restrictions** | Public HTTPS URLs only, with DNS validation, private-address rejection, pinned DNS answers, request timeouts and response-size limits. |
-| **Hosting** | Locally the server binds to loopback and refuses other host names, which blocks DNS-rebinding pages. Hosted, it accepts only `PUBLIC_HOSTS` (and Render's address), rate-limits each visitor and sends CSP and HSTS headers. There are no accounts: nothing about a visitor is stored on the server. |
+| **Hosting** | Locally the server binds to loopback and refuses other host names, which blocks DNS-rebinding pages. Hosted, it accepts only `PUBLIC_HOSTS` (and Render's or Vercel's own addresses), rate-limits each visitor and sends CSP and HSTS headers. There are no accounts: nothing about a visitor is stored on the server. |
 
 **Known limits:** The reader may still misread very small, blurred or handwritten charts; check the numbers it shows. Fabric stretch, cut, tailoring and personal comfort can change the real fit. The garment illustration does not simulate cloth or body shape. GitHub Pages alone cannot run the Node.js product-import API.
 
