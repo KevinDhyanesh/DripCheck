@@ -58,3 +58,25 @@ test('hosted with PUBLIC_HOSTS, the public domain is served with HSTS and other 
   const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, PUBLIC_HOSTS: 'fitcheck.example.com' } }).toString());
   assert.deepEqual(out, [[200, 'max-age=31536000'], [403, 'max-age=31536000']]);
 });
+
+test('on Vercel, its production, branch and deployment addresses are allowed automatically', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const script = `
+    import { Readable } from 'node:stream';
+    import { handleRequest } from ${JSON.stringify(new URL('../server.mjs', import.meta.url).href)};
+    const out = [];
+    for (const host of ['dripcheck.vercel.app', 'dripcheck-git-main-kev.vercel.app', 'dripcheck-abc123-kev.vercel.app', 'other.vercel.app']) {
+      const req = Object.assign(Readable.from([]), { url: '/api/health', method: 'GET', headers: { host } });
+      await handleRequest(req, { writeHead(code) { out.push(code); }, end() {} });
+    }
+    console.log(JSON.stringify(out));`;
+  const env = { ...process.env, PUBLIC_HOSTS: '', VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'dripcheck.vercel.app', VERCEL_BRANCH_URL: 'dripcheck-git-main-kev.vercel.app', VERCEL_URL: 'dripcheck-abc123-kev.vercel.app' };
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { env }).toString()), [200, 200, 200, 403]);
+});
+
+test('the Vercel build copies every large file to the static paths the server serves them on', async () => {
+  const { ASSETS, VENDOR } = await import('../server.mjs');
+  const config = JSON.parse((await import('node:fs')).readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.equal(config.outputDirectory, 'static');
+  for (const path of [...Object.keys(ASSETS), ...Object.keys(VENDOR)]) assert.match(path, /^\/(vendor|models)\//);
+});

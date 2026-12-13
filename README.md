@@ -226,16 +226,20 @@ Open the address printed by the server. The default port is 3000.
 
 ---
 
-## 🌐 Hosting online (Render)
+## 🌐 Hosting online (Vercel)
 
-DripCheck runs on Render's free web service with the included `render.yaml`:
+**Live at [dripcheck-kappa.vercel.app](https://dripcheck-kappa.vercel.app).**
 
-1. Sign in at [render.com](https://render.com) with GitHub and allow access to this repository.
-2. Choose **New → Blueprint**, pick this repository and apply. Render builds with `npm ci --omit=dev` and starts `node server.mjs`.
-3. Open the `fitcheck-….onrender.com` address it shows. That address is allowed automatically.
-4. For your own domain, add it in Render, then set `PUBLIC_HOSTS` to it (comma-separated for several).
+DripCheck runs on Vercel with the included `vercel.json`, and every push to `main` deploys it:
 
-When hosted, the server listens on all interfaces, accepts only the configured host names, sends security headers (CSP, HSTS, no framing), rate-limits each visitor (10 product imports, 20 chart pictures and 120 checks a minute) and runs at most 20 store fetches at once (`MAX_OUTBOUND`). Store fetches stay HTTPS-only, with private and local addresses blocked. The free plan sleeps after 15 minutes idle, so the first visit after a quiet spell takes about a minute.
+1. Sign in at [vercel.com](https://vercel.com) with GitHub and allow the Vercel app access to this repository.
+2. Choose **Add New → Project**, import this repository and deploy. The settings come from `vercel.json`: install with `npm ci --omit=dev`, then `node scripts/vercel-build.mjs` copies the chart reader's runtime and models, three.js and the fonts to static files on Vercel's CDN, and `api/index.mjs` answers everything else with the same server code.
+3. Open the `….vercel.app` address it shows. Vercel's production, branch and deployment addresses are allowed automatically.
+4. For your own domain, add it in Vercel, then set `PUBLIC_HOSTS` to it (comma-separated for several).
+
+The included `render.yaml` still works for Render's free web service (**New → Blueprint**); there the `….onrender.com` address is allowed automatically.
+
+When hosted, the server listens on all interfaces, accepts only the configured host names, sends security headers (CSP, HSTS, no framing), rate-limits each visitor (10 product imports, 20 chart pictures and 120 checks a minute) and runs at most 20 store fetches at once (`MAX_OUTBOUND`). Store fetches stay HTTPS-only, with private and local addresses blocked. On Render's free plan the server sleeps after 15 minutes idle, so the first visit after a quiet spell takes about a minute.
 
 ## 🧪 Testing
 
@@ -269,7 +273,7 @@ To check the model itself on the fixture pictures, run `node scripts/chart-bench
 | **Sizing** | Chart parsing and comparison run in the browser after the page loads. The server also exposes parse/check endpoints for callers. |
 | **External connections** | None for photos. For link imports the server requests the product page, its size-guide page and size-chart pictures. |
 | **Import restrictions** | Public HTTPS URLs only, with DNS validation, private-address rejection, pinned DNS answers, request timeouts and response-size limits. |
-| **Hosting** | Locally the server binds to loopback and refuses other host names, which blocks DNS-rebinding pages. Hosted, it accepts only `PUBLIC_HOSTS` (and Render's address), rate-limits each visitor and sends CSP and HSTS headers. There are no accounts: nothing about a visitor is stored on the server. |
+| **Hosting** | Locally the server binds to loopback and refuses other host names, which blocks DNS-rebinding pages. Hosted, it accepts only `PUBLIC_HOSTS` (and Render's or Vercel's own addresses), rate-limits each visitor and sends CSP and HSTS headers. There are no accounts: nothing about a visitor is stored on the server. |
 
 **Known limits:** The reader may still misread very small, blurred or handwritten charts; check the numbers it shows. Fabric stretch, cut, tailoring and personal comfort can change the real fit. The garment illustration does not simulate cloth or body shape. GitHub Pages alone cannot run the Node.js product-import API.
 
