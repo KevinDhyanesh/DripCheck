@@ -228,6 +228,8 @@ Open the address printed by the server. The default port is 3000.
 
 ## 🌐 Hosting online (Vercel)
 
+**Live at [dripcheck-kappa.vercel.app](https://dripcheck-kappa.vercel.app).**
+
 DripCheck runs on Vercel with the included `vercel.json`, and every push to `main` deploys it:
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub and allow the Vercel app access to this repository.
