@@ -166,6 +166,17 @@ export async function handleRequest(req, res) {
     const hostname = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
     if (!LOCAL_HOSTS.includes(hostname) && !PUBLIC_HOSTS.includes(hostname)) return json(403, { error: hosted() ? 'Unknown address.' : 'Open DripCheck at http://127.0.0.1 on this computer.' });
     if (req.method === 'GET' && req.url === '/api/health') return json(200, { ok: true, version: VERSION, reader: readerInstalled() });
+    // The Send to DripCheck bookmark posts the store page the shopper has open, as a form from the store's own tab.
+    // It is a page navigation, so it comes from the store's origin; it only hands HTML to this page and reads nothing.
+    if (req.method === 'POST' && req.url === '/from-store') {
+      if (rateLimited('/api/import', clientAddress(req))) return json(429, { error: 'Too many requests. Wait a minute and try again.' });
+      let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > MAX_PAGE_BODY) return json(413, { error: 'This page is too large. Upload a photo of the size chart instead.' }); }
+      const form = new URLSearchParams(raw), url = form.get('url') || '', html = form.get('html') || '';
+      if (!/^https:\/\//i.test(url) || !html) return json(400, { error: 'Open a product page and click Send to DripCheck there.' });
+      const data = JSON.stringify({ url, html }).replace(/</g, '\\u003c');
+      const page = (await readFile(root + 'index.html', 'utf8')).replace('</body>', `<script type="application/json" id="store-page">${data}</script></body>`);
+      head(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(page);
+    }
     if (req.method === 'POST' && ['/api/import','/api/check','/api/parse','/api/chart-image'].includes(req.url)) {
       if (req.headers.origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(req.headers.origin)) return json(403, { error: 'Cross-origin request rejected.' });
       if (rateLimited(req.url, clientAddress(req))) return json(429, { error: 'Too many requests. Wait a minute and try again.' });

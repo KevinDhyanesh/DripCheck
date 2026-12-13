@@ -45,3 +45,26 @@ test('if the browser cannot fetch the page either, the store error stays', async
     : Promise.reject(new TypeError('Failed to fetch'));
   await assert.rejects(importProduct({ url: product }, fetcher), /blocked access/);
 });
+
+async function postForm(fields, origin = 'https://www2.hm.com') {
+  const { Readable } = await import('node:stream');
+  const { handleRequest } = await import('../server.mjs');
+  const req = Object.assign(Readable.from([new URLSearchParams(fields).toString()]), { url: '/from-store', method: 'POST', headers: { host: 'localhost:3000', origin, 'content-type': 'application/x-www-form-urlencoded' } });
+  let status, payload;
+  await handleRequest(req, { writeHead(code) { status = code; }, end(data) { payload = String(data); } });
+  return { status, payload };
+}
+
+test('the Send to DripCheck bookmark opens DripCheck with the store page it sent', async () => {
+  const html = '<title>Tee</title><p>a</script><script>alert(1)</script></p>';
+  const r = await postForm({ url: product, html });
+  assert.equal(r.status, 200);
+  const data = r.payload.match(/<script type="application\/json" id="store-page">(.*?)<\/script><\/body>/s)[1];
+  assert.doesNotMatch(data, /</, 'the sent page cannot close the data block');
+  assert.deepEqual(JSON.parse(data), { url: product, html });
+});
+
+test('the bookmark is refused without an HTTPS page', async () => {
+  assert.equal((await postForm({ url: 'http://shop.example/tee', html: '<p>x</p>' })).status, 400);
+  assert.equal((await postForm({ url: product, html: '' })).status, 400);
+});

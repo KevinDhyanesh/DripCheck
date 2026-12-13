@@ -97,10 +97,12 @@ function showProduct() {
   const image = /^https:\/\//.test(product.image || '') ? product.image : ''; $('#product-image').hidden = !image; if (image) $('#product-image').src = image;
   $('#source-link').hidden = !product.url; if (product.url) $('#source-link').href = product.url;
 }
-$('#import-form').addEventListener('submit', async e => {
-  e.preventDefault(); const importJob = photoJob; $('#import').disabled = true; $('#import').textContent = 'Reading…'; notice('Looking for product details and a size table…');
+$('#import-form').addEventListener('submit', e => { e.preventDefault(); readProduct($('#url').value); });
+// A page sent by the Send to DripCheck bookmark: the store page as the shopper's browser showed it.
+async function readProduct(url, html) {
+  const importJob = photoJob; $('#import').disabled = true; $('#import').textContent = 'Reading…'; notice('Looking for product details and a size table…');
   try {
-    const imported = await api('import', {url:$('#url').value, gender, category});
+    const imported = html ? await requestApi('import', {url, html, gender, category}, fetch, 60000) : await api('import', {url, gender, category});
     if (importJob !== photoJob) return; // A newer uploaded photo owns the workspace.
     // No table on the page: read the store's size-chart pictures on this device.
     if (!imported.chart?.length && imported.chartImages?.length) {
@@ -136,9 +138,14 @@ $('#import-form').addEventListener('submit', async e => {
       notice(imported.unitGuess ? `${source} The picture did not state the unit; it looks like ${imported.unitGuess === 'in' ? 'inches' : 'centimetres'}. ${next}` : `${source} ${next}`, true);
       if (readProfile()[category === 'tops' ? 'chest' : 'waist']) $('#calculate').click();
     } else notice('Product details found, but no readable size table. Upload a photo of the brand size chart below.');
-  } catch (err) { if (importJob === photoJob) notice(err.message); $('#chart-details').open = false; }
+  } catch (err) { if (importJob === photoJob) notice(err.data?.fetchInBrowser ? `${err.message.replace(/ Upload.*$/, '')} Open the product page and click your Send to DripCheck bookmark, or upload a photo of its size chart.` : err.message); $('#chart-details').open = false; }
   finally { $('#import').disabled = false; $('#import').textContent = 'Read link ↗'; }
-});
+}
+// The bookmark runs on the store page: it copies the page as shown (size guide included, if open), without its
+// scripts and styles, and posts it to /from-store, which opens DripCheck with it.
+const bookmark = `javascript:(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script:not([type="application/ld+json"]),style,noscript,svg,iframe,link,template,video,canvas').forEach(n=>n.remove());const f=document.createElement('form');f.method='post';f.action=${JSON.stringify(location.origin + '/from-store')};f.target='_blank';f.acceptCharset='utf-8';for(const[k,v]of[['url',location.href],['html','<!doctype html>'+d.outerHTML]]){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;f.append(i)}document.body.append(f);f.submit();f.remove()})()`;
+$('#store-bookmark').href = bookmark;
+$('#store-bookmark').addEventListener('click', e => { e.preventDefault(); notice('Drag Send to DripCheck to your bookmarks bar. Then click it on any product page.'); });
 $('#apply-chart').addEventListener('click', async () => {
   try { referenceCategory = null; const parsed = await api('parse', {text:$('#chart-text').value, unit:$('#chart-unit').value}); chosenBasis = $('#basis').value; chartCue = ''; chart = parsed.chart; preview(); if (!chart.length) throw new Error('No size rows found. Include a Size header and separate the columns with commas or tabs.'); $('#chart-details').open = false; notice('Chart ready. Compare sizes when you are ready.', true); }
   catch (err) { notice(err.message); }
@@ -360,3 +367,9 @@ try {
   if (settings.gender === 'men') { document.querySelector('[data-gender="men"]').click(); $('#status').textContent = ''; }
 } catch {}
 checkInputs();
+// Opened by the Send to DripCheck bookmark: read the page it brought, once everything above is set up.
+const sentPage = document.getElementById('store-page');
+if (sentPage) {
+  history.replaceState(null, '', '/');
+  try { const page = JSON.parse(sentPage.textContent); $('#url').value = page.url; readProduct(page.url, page.html); } catch { notice('The store page could not be read. Upload a photo of its size chart instead.'); }
+}
