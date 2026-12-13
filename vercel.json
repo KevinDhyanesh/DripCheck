@@ -6,7 +6,7 @@
   "outputDirectory": "static",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{public/**,package.json,node_modules/onnxruntime-web/dist/ort.wasm.min.mjs,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.*,node_modules/esearch-ocr/dist/esearch-ocr.js,node_modules/paddle-ocr-onnx-models/models/*_PP-OCRv4_*.onnx,node_modules/three/build/three.*.js}",
+      "includeFiles": "{public/**,package.json}",
       "maxDuration": 60
     }
   },

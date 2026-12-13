@@ -62,7 +62,9 @@ export const VENDOR = {
   '/vendor/three/three.core.js': modules + 'three/build/three.core.js'
 };
 const gzipped = new Map();
-export const readerInstalled = () => Object.values(ASSETS).every(([file]) => existsSync(file));
+// On Vercel the build copies these files to its CDN (scripts/vercel-build.mjs fails the deploy if one is missing),
+// so the function itself does not carry them.
+export const readerInstalled = () => !!process.env.VERCEL || Object.values(ASSETS).every(([file]) => existsSync(file));
 export const READER_MISSING = hosted() ? 'The chart reader is unavailable right now. Try again later, or paste a product link.' : 'The chart reader is not installed. Close DripCheck, then start it with Start Fitcheck.cmd (or run npm install in the FitCheck folder) and reload this page.';
 function publicAddress(address) {
   if (address.includes(':')) return false; // IPv4-only fetch validation, including mapped-address protection.
