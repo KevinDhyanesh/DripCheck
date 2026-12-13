@@ -95,7 +95,7 @@ export async function safeGet(raw, { accept = 'text/html', type = /text\/html/i,
     const result = await new Promise((resolve, reject) => {
       const req = httpsGet(url, { headers: { ...BROWSER_HEADERS, Accept: accept }, lookup: (_host, opts, cb) => opts.all ? cb(null, addresses) : cb(null, addresses[0].address, 4) }, res => {
         if ([301,302,303,307,308].includes(res.statusCode)) { res.resume(); resolve({ redirect: res.headers.location }); return; }
-        if (res.statusCode !== 200) { res.resume(); reject(new Error(notFound)); return; }
+        if (res.statusCode !== 200) { res.resume(); if (hosted()) console.warn(`Store fetch refused: ${url.hostname} ${url.pathname} answered ${res.statusCode} (server: ${res.headers.server || '?'}, cf-mitigated: ${res.headers['cf-mitigated'] || '-'})`); reject(new Error(notFound)); return; }
         if (!type.test(res.headers['content-type'] || '')) { res.resume(); reject(new Error(wrongType)); return; }
         let bytes = 0; const chunks = [];
         res.on('data', c => { bytes += c.length; if (bytes > maxBytes) req.destroy(new Error('This page is too large. Upload a photo of the size chart instead.')); else chunks.push(c); });
